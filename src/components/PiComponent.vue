@@ -3,35 +3,109 @@
     <h1>Global Settings</h1>
     <div class="clearfix mb-3">
       <div class="mb-3">
-        <label class="form-label" for="serverUrl">Server URL</label>
-        <input id="serverUrl" v-model="serverUrl" class="form-control form-control-sm" type="url" />
-        <div class="form-text"><strong>Without SSL</strong> ws://localhost:8123/api/websocket</div>
-        <div class="form-text">
-          <strong>With SSL</strong> wss://ha.mydomain.net:8123/api/websocket (requires a trusted
-          certificate)
-        </div>
+        <label class="form-label" for="provider">Backend</label>
+        <select id="provider" v-model="provider" class="form-select form-select-sm">
+          <option value="homeassistant">Home Assistant</option>
+          <option value="spruthub">Sprut.Hub</option>
+        </select>
       </div>
 
-      <div class="mb-3">
-        <label class="form-label" for="accessToken">Access-Token</label>
-        <input
-          id="accessToken"
-          v-model="accessToken"
-          class="form-control form-control-sm"
-          required
-          type="password"
-        />
-        <div class="form-text">
-          Long-lived access tokens can be created using the "Long-Lived Access Tokens" section at
-          the bottom of a user's Home Assistant profile page.
-          <a
-            class="info"
-            href="https://developers.home-assistant.io/docs/auth_api/#long-lived-access-token"
-            target="_blank"
-            >Home Assistant documentation</a
-          >
+      <template v-if="provider === 'homeassistant'">
+        <div class="mb-3">
+          <label class="form-label" for="serverUrl">Server URL</label>
+          <input
+            id="serverUrl"
+            v-model="serverUrl"
+            class="form-control form-control-sm"
+            type="url"
+          />
+          <div class="form-text">
+            <strong>Without SSL</strong> ws://localhost:8123/api/websocket
+          </div>
+          <div class="form-text">
+            <strong>With SSL</strong> wss://ha.mydomain.net:8123/api/websocket (requires a trusted
+            certificate)
+          </div>
         </div>
-      </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="accessToken">Access-Token</label>
+          <input
+            id="accessToken"
+            v-model="accessToken"
+            class="form-control form-control-sm"
+            required
+            type="password"
+          />
+          <div class="form-text">
+            Long-lived access tokens can be created using the "Long-Lived Access Tokens" section at
+            the bottom of a user's Home Assistant profile page.
+            <a
+              class="info"
+              href="https://developers.home-assistant.io/docs/auth_api/#long-lived-access-token"
+              target="_blank"
+              >Home Assistant documentation</a
+            >
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="mb-3">
+          <label class="form-label" for="sprutHubHost">Sprut.Hub Host / IP</label>
+          <input
+            id="sprutHubHost"
+            v-model="sprutHubHost"
+            class="form-control form-control-sm"
+            placeholder="192.168.0.245"
+            type="text"
+          />
+          <div class="form-text">Default local setup example: 192.168.0.245</div>
+        </div>
+
+        <div class="row">
+          <div class="col-6 mb-3">
+            <label class="form-label" for="sprutHubProtocol">Protocol</label>
+            <select id="sprutHubProtocol" v-model="sprutHubProtocol" class="form-select form-select-sm">
+              <option value="ws">ws</option>
+              <option value="wss">wss</option>
+            </select>
+          </div>
+
+          <div class="col-6 mb-3">
+            <label class="form-label" for="sprutHubPort">Port</label>
+            <input
+              id="sprutHubPort"
+              v-model.number="sprutHubPort"
+              class="form-control form-control-sm"
+              min="1"
+              step="1"
+              type="number"
+            />
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="sprutHubApiPath">API Path</label>
+          <input
+            id="sprutHubApiPath"
+            v-model="sprutHubApiPath"
+            class="form-control form-control-sm"
+            placeholder="/api"
+            type="text"
+          />
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="sprutHubToken">Access-Token (optional)</label>
+          <input
+            id="sprutHubToken"
+            v-model="sprutHubAccessToken"
+            class="form-control form-control-sm"
+            type="password"
+          />
+        </div>
+      </template>
 
       <div class="mb-3">
         <label class="form-label" for="displayConfig">Display configuration ("Theme")</label>
@@ -71,31 +145,31 @@
         </div>
       </div>
 
-      <div v-if="haError" class="alert alert-danger alert-dismissible" role="alert">
-        {{ haError }}
-        <button class="btn-close" type="button" @click="haError = ''"></button>
+      <div v-if="providerError" class="alert alert-danger alert-dismissible" role="alert">
+        {{ providerError }}
+        <button class="btn-close" type="button" @click="providerError = ''"></button>
       </div>
 
       <button
-        :disabled="!isHaSettingsComplete || haConnectionState === 'connecting'"
+        :disabled="!isProviderSettingsComplete || providerConnectionState === 'connecting'"
         class="btn btn-sm btn-primary float-end"
         v-on:click="saveGlobalSettings"
       >
         <span
-          v-if="haConnectionState === 'connecting'"
+          v-if="providerConnectionState === 'connecting'"
           aria-hidden="true"
           class="spinner-border spinner-border-sm"
           role="status"
         ></span>
         <span>{{
-          haConnectionState === 'connected' ? 'Save and reconnect' : 'Save and connect'
+          providerConnectionState === 'connected' ? 'Save and reconnect' : 'Save and connect'
         }}</span>
       </button>
     </div>
 
     <!-- ======================================================================================================= -->
 
-    <div v-if="haConnectionState === 'connected'" class="clearfix mb-3">
+    <div v-if="providerConnectionState === 'connected'" class="clearfix mb-3">
       <h1>{{ controllerType }} appearance</h1>
 
       <EntitySelection
@@ -326,7 +400,6 @@
 import defaultManifest from '../../public/config/manifest.yml'
 import { StreamDeck } from '@/modules/common/streamdeck'
 import { Settings } from '@/modules/common/settings'
-import { Homeassistant } from '@/modules/homeassistant/homeassistant'
 import { Entity } from '@/modules/pi/entity'
 import { Service } from '@/modules/pi/service'
 import { computed, onMounted, ref } from 'vue'
@@ -335,17 +408,29 @@ import { ObjectUtils } from '@/modules/common/utils'
 import AccordeonComponent from '@/components/accordeon/BootstrapAccordeon.vue'
 import AccordeonItem from '@/components/accordeon/BootstrapAccordeonItem.vue'
 import EntitySelection from '@/components/EntitySelection.vue'
+import { createProviderClient } from '@/modules/providers/providerFactory'
+import {
+  createGlobalSettingsPayload,
+  isGlobalSettingsComplete,
+  normalizeGlobalSettings
+} from '@/modules/common/globalSettings'
 import axios from 'axios'
 import yaml from 'js-yaml'
 
 let manifest = ref(defaultManifest)
 
-let $HA = null
+let $providerClient = null
 let $SD = null
 
+const provider = ref('homeassistant')
 const serverUrl = ref('')
 const accessToken = ref('')
-const displayConfiguration = ref()
+const sprutHubHost = ref('')
+const sprutHubProtocol = ref('ws')
+const sprutHubPort = ref(80)
+const sprutHubApiPath = ref('/api')
+const sprutHubAccessToken = ref('')
+const displayConfiguration = ref(defaultManifest['display-configs']?.[0] || {})
 const displayConfigurationUrlOverride = ref('')
 
 const entity = ref('')
@@ -370,8 +455,8 @@ const availableEntities = ref([])
 const availableServiceDomains = ref([])
 const availableServices = ref([])
 const currentStates = ref([])
-const haConnectionState = ref('disconnected') // disconnected, connecting, connected
-const haError = ref('')
+const providerConnectionState = ref('disconnected') // disconnected, connecting, connected
+const providerError = ref('')
 
 const controllerType = ref('')
 
@@ -396,19 +481,28 @@ onMounted(() => {
 
     $SD.on('globalsettings', (globalSettings) => {
       if (globalSettings) {
-        serverUrl.value = globalSettings.serverUrl
-        accessToken.value = globalSettings.accessToken
+        const normalizedSettings = normalizeGlobalSettings(globalSettings)
+        provider.value = normalizedSettings.provider
+        serverUrl.value = normalizedSettings.homeassistant.serverUrl
+        accessToken.value = normalizedSettings.homeassistant.accessToken
+        sprutHubHost.value = normalizedSettings.spruthub.host
+        sprutHubProtocol.value = normalizedSettings.spruthub.protocol
+        sprutHubPort.value = normalizedSettings.spruthub.port
+        sprutHubApiPath.value = normalizedSettings.spruthub.apiPath
+        sprutHubAccessToken.value = normalizedSettings.spruthub.accessToken
 
-        let displayConfigurationFromSettings = globalSettings.displayConfiguration
+        let displayConfigurationFromSettings = normalizedSettings.displayConfiguration
         if (displayConfigurationFromSettings) {
           displayConfiguration.value = displayConfigurationFromSettings
           if (displayConfigurationFromSettings.urlOverride) {
             displayConfigurationUrlOverride.value = displayConfigurationFromSettings.urlOverride
           }
+        } else if (!displayConfiguration.value?.id && manifest.value['display-configs']?.length > 0) {
+          displayConfiguration.value = manifest.value['display-configs'][0]
         }
 
-        if (serverUrl.value && accessToken.value) {
-          connectHomeAssistant()
+        if (isGlobalSettingsComplete(normalizedSettings)) {
+          connectProvider(normalizedSettings)
         }
       }
     })
@@ -416,7 +510,10 @@ onMounted(() => {
     $SD.on('connected', (actionInfo) => {
       $SD.requestGlobalSettings()
 
-      let settings = Settings.parse(actionInfo.payload.settings)
+      let settings = Settings.parse(actionInfo.payload.settings || {})
+      if (settings.provider) {
+        provider.value = settings.provider
+      }
 
       entity.value = settings['display']['entityId']
       enableServiceIndicator.value =
@@ -443,12 +540,17 @@ function updateManifest() {
     .get(
       'https://cdn.jsdelivr.net/gh/cgiesche/streamdeck-homeassistant@master/public/config/manifest.yml'
     )
-    .then((response) => (this.manifest = yaml.load(response.data)))
+    .then((response) => {
+      manifest.value = yaml.load(response.data)
+      if (!displayConfiguration.value?.id && manifest.value['display-configs']?.length > 0) {
+        displayConfiguration.value = manifest.value['display-configs'][0]
+      }
+    })
     .catch((error) => console.log(`Failed to download updated manifest.yml: ${error}`))
 }
 
-const isHaSettingsComplete = computed(() => {
-  return serverUrl.value && accessToken.value
+const isProviderSettingsComplete = computed(() => {
+  return isGlobalSettingsComplete(currentGlobalSettings())
 })
 
 const entityAttributes = computed(() => {
@@ -460,20 +562,21 @@ const entityAttributes = computed(() => {
   return []
 })
 
-function connectHomeAssistant() {
-  if ($HA) {
-    $HA.close()
+function connectProvider(globalSettings = currentGlobalSettings()) {
+  if ($providerClient) {
+    $providerClient.close()
+    $providerClient = null
   }
 
-  haConnectionState.value = 'connecting'
+  providerError.value = ''
+  providerConnectionState.value = 'connecting'
 
   try {
-    $HA = new Homeassistant(
-      serverUrl.value,
-      accessToken.value,
+    $providerClient = createProviderClient(
+      globalSettings,
       () => {
-        haConnectionState.value = 'connected'
-        $HA.getStates((states) => {
+        providerConnectionState.value = 'connected'
+        $providerClient.getStates((states) => {
           availableEntityDomains.value = Array.from(
             states
               .map((state) => state.entity_id.split('.')[0])
@@ -483,9 +586,11 @@ function connectHomeAssistant() {
           availableEntities.value = states
             .map((state) => {
               let splittedId = state.entity_id.split('.')
+              const domain = splittedId[0]
+              const name = splittedId.slice(1).join('.') || splittedId[0]
               return new Entity(
-                splittedId[0],
-                splittedId[1],
+                domain,
+                name,
                 state.attributes.friendly_name || state.entity_id
               )
             })
@@ -504,7 +609,7 @@ function connectHomeAssistant() {
             }
           })
         })
-        $HA.getServices((services) => {
+        $providerClient.getServices((services) => {
           availableServices.value = Object.entries(services).flatMap((domainServices) => {
             const domain = domainServices[0]
             return Object.entries(domainServices[1]).map((services) => {
@@ -517,46 +622,47 @@ function connectHomeAssistant() {
         })
       },
       (message) => {
-        haError.value = message
-        haConnectionState.value = 'disconnected'
+        providerError.value = message
+        providerConnectionState.value = 'disconnected'
       },
       () => {
-        haConnectionState.value = 'disconnected'
+        providerConnectionState.value = 'disconnected'
       }
     )
   } catch (e) {
-    haError.value = e
-    haConnectionState.value = 'disconnected'
+    providerError.value = e
+    providerConnectionState.value = 'disconnected'
   }
 }
 
 function saveGlobalSettings() {
-  haError.value = ''
+  providerError.value = ''
 
-  let displayConfigurationsSettings = displayConfiguration.value
+  let displayConfigurationsSettings = { ...(displayConfiguration.value || {}) }
 
   // validate custom config
   if (displayConfigurationUrlOverride.value) {
     axios
       .get(displayConfigurationUrlOverride.value)
       .then()
-      .catch((error) => (haError.value = `Could not read custom display configuration: ${error}`))
+      .catch(
+        (error) => (providerError.value = `Could not read custom display configuration: ${error}`)
+      )
 
     displayConfigurationsSettings.urlOverride = displayConfigurationUrlOverride.value
+  } else {
+    delete displayConfigurationsSettings.urlOverride
   }
 
-  $SD.saveGlobalSettings({
-    serverUrl: serverUrl.value,
-    accessToken: accessToken.value,
-    displayConfiguration: displayConfigurationsSettings
-  })
-
-  connectHomeAssistant()
+  const globalSettings = currentGlobalSettings(displayConfigurationsSettings)
+  $SD.saveGlobalSettings(globalSettings)
+  connectProvider(globalSettings)
 }
 
 function saveSettings() {
   let settings = {
-    version: 5,
+    version: 6,
+    provider: provider.value,
 
     controllerType: controllerType.value,
 
@@ -583,5 +689,24 @@ function saveSettings() {
   }
 
   $SD.saveSettings(settings)
+}
+
+function currentGlobalSettings(displayConfigurationOverride = null) {
+  return createGlobalSettingsPayload({
+    provider: provider.value,
+    displayConfiguration:
+      displayConfigurationOverride === null ? displayConfiguration.value : displayConfigurationOverride,
+    homeassistant: {
+      serverUrl: serverUrl.value,
+      accessToken: accessToken.value
+    },
+    spruthub: {
+      protocol: sprutHubProtocol.value,
+      host: sprutHubHost.value,
+      port: sprutHubPort.value,
+      apiPath: sprutHubApiPath.value,
+      accessToken: sprutHubAccessToken.value
+    }
+  })
 }
 </script>

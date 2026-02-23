@@ -4,12 +4,13 @@
 
 <script setup>
 import { StreamDeck } from '@/modules/common/streamdeck'
-import { Homeassistant } from '@/modules/homeassistant/homeassistant'
 import { SvgUtils } from '@/modules/plugin/svgUtils'
 import nunjucks from 'nunjucks'
 import { Settings } from '@/modules/common/settings'
 import { onMounted, ref } from 'vue'
 import { EntityConfigFactory } from '@/modules/plugin/entityConfigFactoryNg'
+import { createProviderClient } from '@/modules/providers/providerFactory'
+import { isGlobalSettingsComplete, normalizeGlobalSettings } from '@/modules/common/globalSettings'
 import defaultActiveStates from '../../public/config/active-states.yml'
 import axios from 'axios'
 import yaml from 'js-yaml'
@@ -18,7 +19,7 @@ let entityConfigFactory
 const svgUtils = new SvgUtils()
 
 const $SD = ref(null)
-const $HA = ref(null)
+const $providerClient = ref(null)
 const $reconnectTimeout = ref({})
 const globalSettings = ref({})
 const actionSettings = ref([])
@@ -36,12 +37,12 @@ onMounted(async () => {
 
     $SD.value.on('globalsettings', (inGlobalSettings) => {
       console.log('Got global settings.')
-      globalSettings.value = inGlobalSettings
+      globalSettings.value = normalizeGlobalSettings(inGlobalSettings)
       entityConfigFactory = new EntityConfigFactory(
-        inGlobalSettings.displayConfiguration?.urlOverride ||
-          inGlobalSettings.displayConfiguration?.url
+        globalSettings.value.displayConfiguration?.urlOverride ||
+          globalSettings.value.displayConfiguration?.url
       )
-      connectHomeAssistant()
+      connectProvider()
     })
 
     $SD.value.on('connected', () => {
@@ -60,9 +61,9 @@ onMounted(async () => {
       let context = message.context
       rotationAmount[context] = 0
       rotationPercent[context] = 0
-      actionSettings.value[context] = Settings.parse(message.payload.settings)
-      if ($HA.value) {
-        $HA.value.getStatesDebounced(entityStatesChanged)
+      actionSettings.value[context] = Settings.parse(message.payload.settings || {})
+      if ($providerClient.value) {
+        $providerClient.value.getStatesDebounced(entityStatesChanged)
       }
     })
 
@@ -121,9 +122,9 @@ onMounted(async () => {
     $SD.value.on('didReceiveSettings', (message) => {
       let context = message.context
       rotationAmount[context] = 0
-      actionSettings.value[context] = Settings.parse(message.payload.settings)
-      if ($HA.value) {
-        $HA.value.getStatesDebounced(entityStatesChanged)
+      actionSettings.value[context] = Settings.parse(message.payload.settings || {})
+      if ($providerClient.value) {
+        $providerClient.value.getStatesDebounced(entityStatesChanged)
       }
     })
   }
@@ -144,40 +145,45 @@ async function fetchActiveStates() {
   }
 }
 
-function connectHomeAssistant() {
-  console.log('Connecting to Home Assistant')
-  if (globalSettings.value.serverUrl && globalSettings.value.accessToken) {
-    if ($HA.value) {
-      $HA.value.close()
-    }
-    console.log('Connecting to Home Assistant ' + globalSettings.value.serverUrl)
-    $HA.value = new Homeassistant(
-      globalSettings.value.serverUrl,
-      globalSettings.value.accessToken,
-      onHAConnected,
-      onHAError,
-      onHAClosed
-    )
+function connectProvider() {
+  const settings = normalizeGlobalSettings(globalSettings.value)
+
+  if ($providerClient.value) {
+    $providerClient.value.close()
+    $providerClient.value = null
   }
+
+  if (!isGlobalSettingsComplete(settings)) {
+    console.log('Provider settings incomplete. Skipping backend connection.')
+    return
+  }
+
+  console.log(`Connecting to provider ${settings.provider}`)
+  $providerClient.value = createProviderClient(
+    settings,
+    onProviderConnected,
+    onProviderError,
+    onProviderClosed
+  )
 }
 
-const onHAConnected = () => {
-  $HA.value.getStatesDebounced(entityStatesChanged)
-  $HA.value.subscribeEvents(entityStateChanged)
+const onProviderConnected = () => {
+  $providerClient.value.getStatesDebounced(entityStatesChanged)
+  $providerClient.value.subscribeEvents(entityStateChanged)
 }
 
-function onHAError(msg) {
+function onProviderError(msg) {
   showAlert()
-  console.log(`Home Assistant connection error: ${msg}`)
+  console.log(`Provider connection error: ${msg}`)
   window.clearTimeout($reconnectTimeout)
-  $reconnectTimeout.value = window.setTimeout(connectHomeAssistant, 5000)
+  $reconnectTimeout.value = window.setTimeout(connectProvider, 5000)
 }
 
-function onHAClosed(msg) {
+function onProviderClosed(msg) {
   showAlert()
-  console.log(`Home Assistant connection closed, trying to reopen connection: ${msg}`)
+  console.log(`Provider connection closed, trying to reopen connection: ${msg}`)
   window.clearTimeout($reconnectTimeout)
-  $reconnectTimeout.value = window.setTimeout(connectHomeAssistant, 5000)
+  $reconnectTimeout.value = window.setTimeout(connectProvider, 5000)
 }
 
 function showAlert() {
@@ -364,7 +370,7 @@ function buttonLongPress(context) {
 }
 
 function callService(context, serviceToCall, serviceDataAttributes = {}) {
-  if ($HA.value) {
+  if ($providerClient.value) {
     if (serviceToCall['serviceId']) {
       try {
         const serviceIdParts = serviceToCall.serviceId.split('.')
@@ -378,7 +384,7 @@ function callService(context, serviceToCall, serviceDataAttributes = {}) {
           serviceData = JSON.parse(renderedServiceData)
         }
 
-        $HA.value.callService(
+        $providerClient.value.callService(
           serviceIdParts[1],
           serviceIdParts[0],
           serviceToCall.entityId,

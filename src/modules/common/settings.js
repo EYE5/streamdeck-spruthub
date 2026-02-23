@@ -1,5 +1,7 @@
 export class Settings {
   static parse(settings) {
+    settings = settings || {}
+
     if (!settings.version) {
       settings.version = 1
     }
@@ -119,6 +121,14 @@ export class Settings {
     }
 
     if (settings.version === 5) {
+      const settingsV6 = { ...settings }
+      settingsV6.version = 6
+      settingsV6.provider = settingsV6.provider || 'homeassistant'
+
+      return this.parse(settingsV6)
+    }
+
+    if (settings.version === 6) {
       return settings
     }
   }
